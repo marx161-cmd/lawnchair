@@ -402,6 +402,58 @@ class FontCache @Inject constructor(
         }
     }
 
+    /**
+     * Local patch (2026-11-22): fonts bundled in assets/comrade_fonts (the Termux + Kustom font
+     * sets from the phone). Listed as their own block in the font picker, see ComradeFonts.
+     */
+    class BundledFont(
+        assets: AssetManager,
+        private val path: String,
+        private val family: String,
+        private val variant: String,
+        private val label: String,
+    ) : TypefaceFont(runCatching { Typeface.createFromAsset(assets, path) }.getOrNull()) {
+
+        private val hashCode = "BundledFont|$path".hashCode()
+
+        override val fullDisplayName = "$family $label"
+        override val displayName = fullDisplayName
+        override val familySorter = "${GoogleFontsListing.getWeight(variant)}${GoogleFontsListing.isItalic(variant)}"
+        override val isAvailable = typeface != null
+        override val composeFontFamily = typeface?.let { FontFamily(it) } ?: FontFamily.Default
+
+        override fun saveToJson(obj: JSONObject) {
+            super.saveToJson(obj)
+            obj.put(KEY_FONT_NAME, path)
+            obj.put(KEY_FAMILY_NAME, family)
+            obj.put(KEY_VARIANT, variant)
+            obj.put(KEY_STYLE, label)
+        }
+
+        override fun equals(other: Any?): Boolean {
+            return other is BundledFont && path == other.path
+        }
+
+        override fun hashCode(): Int {
+            return hashCode
+        }
+
+        companion object {
+
+            @Keep
+            @JvmStatic
+            fun fromJson(context: Context, obj: JSONObject): Font {
+                return BundledFont(
+                    context.assets,
+                    obj.getString(KEY_FONT_NAME),
+                    obj.getString(KEY_FAMILY_NAME),
+                    obj.optString(KEY_VARIANT, "regular"),
+                    obj.optString(KEY_STYLE, "Regular"),
+                )
+            }
+        }
+    }
+
     class ResourceFont(
         context: Context,
         private val resId: Int,

@@ -167,6 +167,8 @@ class LawnchairLauncher : QuickstepLauncher() {
             defaultOverlay.setEnableFeed(enable)
         }.launchIn(scope = lifecycleScope)
         launcher.stateManager.addStateListener(clearSearchStateListener)
+        // Local patch (2026-11-22): lower-corner handles that bring out the edge dock.
+        app.lawnchair.edgedock.HomeEdgeHandles.attach(this)
 
         if (prefs.autoLaunchRoot.get()) {
             lifecycleScope.launch {

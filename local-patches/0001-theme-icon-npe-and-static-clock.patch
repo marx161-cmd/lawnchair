@@ -1,0 +1,50 @@
+diff --git a/lawnchair/res/xml/grayscale_icon_map.xml b/lawnchair/res/xml/grayscale_icon_map.xml
+index 67948ab..f85e59d 100644
+--- a/lawnchair/res/xml/grayscale_icon_map.xml
++++ b/lawnchair/res/xml/grayscale_icon_map.xml
+@@ -4,21 +4,21 @@
+         drawable="@array/grayscale_calendar_icons"
+         package="com.google.android.calendar" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.google.android.deskclock" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.android.deskclock" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.coloros.alarmclock" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.sec.android.app.clockpackage" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.huawei.deskclock" />
+     <icon
+-        drawable="@array/grayscale_clock_icons"
++        drawable="@drawable/themed_icon_static_clock"
+         package="com.oneplus.deskclock" />
+ </icons>
+diff --git a/lawnchair/src/app/lawnchair/icons/LawnchairIconProvider.kt b/lawnchair/src/app/lawnchair/icons/LawnchairIconProvider.kt
+index 56215af..66a6c81 100644
+--- a/lawnchair/src/app/lawnchair/icons/LawnchairIconProvider.kt
++++ b/lawnchair/src/app/lawnchair/icons/LawnchairIconProvider.kt
+@@ -196,10 +196,11 @@ class LawnchairIconProvider @Inject constructor(
+ 
+                 else -> {
+                     // regular icon
+-                    themedIcon = if (themeData != null) {
++                    val paddedIcon = themeData?.loadPaddedDrawable()
++                    themedIcon = if (paddedIcon != null) {
+                         CustomAdaptiveIconDrawable(
+                             themedColors[0].toDrawable(),
+-                            themeData.loadPaddedDrawable().apply { setTint(themedColors[1]) },
++                            paddedIcon.apply { setTint(themedColors[1]) },
+                         )
+                     } else {
+                         null

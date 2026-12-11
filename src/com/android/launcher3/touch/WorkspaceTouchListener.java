@@ -20,6 +20,7 @@ package com.android.launcher3.touch;
 import static android.view.MotionEvent.ACTION_CANCEL;
 import static android.view.MotionEvent.ACTION_DOWN;
 import static android.view.MotionEvent.ACTION_MOVE;
+import static android.view.MotionEvent.ACTION_POINTER_DOWN;
 import static android.view.MotionEvent.ACTION_POINTER_UP;
 import static android.view.MotionEvent.ACTION_UP;
 
@@ -83,6 +84,26 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     private final GestureDetector mGestureDetector;
     private boolean mDoubleTapPending = false;
+    // Local patch (2026-10-19): the long-press menu opens on LIFT, and never once a second finger
+    // has landed -- ShaderEditor's tap-tempo gesture (hold + tap with another finger) no longer
+    // pops it while the first finger is held.
+    private boolean mLongPressArmed = false;
+    private boolean mMultiTouch = false;
+    // Local patch (2026-11-27): a plain tap-and-hold (the detector's ~400 ms) was still too easy to
+    // trigger while shader gestures are in use. The menu now needs the detector's long press PLUS
+    // this extra sustained hold (~400 + 900 = ~1.3 s) with the finger still down and still alone.
+    private static final long LONG_PRESS_EXTRA_HOLD_MS = 900L;
+    private final Runnable mArmLongPress = new Runnable() {
+        @Override
+        public void run() {
+            if (mLongPressState == STATE_REQUESTED && !mMultiTouch) {
+                mLongPressArmed = true;
+                // Tell the user the hold is long enough now; the menu itself opens on lift.
+                mWorkspace.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS,
+                        HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+            }
+        }
+    };
 
     DevicePolicyManager mDpm;
 
@@ -101,6 +122,13 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
         int action = ev.getActionMasked();
         if (action == ACTION_DOWN) {
             mDoubleTapPending = false;
+            mLongPressArmed = false;
+            mMultiTouch = false;
+            mWorkspace.removeCallbacks(mArmLongPress);   // local patch (2026-11-27), stale arm timer
+        } else if (action == ACTION_POINTER_DOWN) {
+            mMultiTouch = true;
+            mLongPressArmed = false;
+            cancelLongPress();
         }
 
         mGestureDetector.onTouchEvent(ev);
@@ -194,6 +222,10 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
             }
         }
 
+        if (action == ACTION_UP && mLongPressArmed && !mMultiTouch) {
+            mLongPressArmed = false;
+            maybeShowMenu();
+        }
         if (action == ACTION_UP || action == ACTION_CANCEL) {
             cancelLongPress();
         }
@@ -225,6 +257,7 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
 
     private void cancelLongPress() {
         mLongPressState = STATE_CANCELLED;
+        mWorkspace.removeCallbacks(mArmLongPress);
     }
 
     @Override
@@ -234,7 +267,10 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
             // Stop mouse long press events from showing the menu.
             return;
         }
-        maybeShowMenu();
+        if (mLongPressState == STATE_REQUESTED && !mMultiTouch) {
+            // Local patch (2026-11-27): arm only after the extra sustained hold (see mArmLongPress).
+            mWorkspace.postDelayed(mArmLongPress, LONG_PRESS_EXTRA_HOLD_MS);
+        }
     }
 
     private void maybeShowMenu() {

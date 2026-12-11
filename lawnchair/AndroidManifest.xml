@@ -20,6 +20,10 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local patch (2026-11-22): edge dock overlay over other apps -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Local patch (2026-11-22): edge dock runs Cybersyn tasks (its AutomationCliReceiver requires DUMP; pm grant) -->
+    <uses-permission android:name="android.permission.DUMP" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
@@ -127,6 +131,25 @@
         <activity
             android:name="app.lawnchair.smartspace.SmartspacePreferencesShortcut"
             android:theme="@style/Theme.Transparent" />
+
+        <!-- Local patch (2026-11-22): Quick tap / Tasker trigger for the edge dock -->
+        <activity
+            android:name="app.lawnchair.edgedock.EdgeDockTriggerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Transparent" />
+
+        <!-- Local patch (2026-11-22): shader menu slots / shader list from Termux -->
+        <receiver
+            android:name="app.lawnchair.edgedock.ShaderMenu$Receiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="app.lawnchair.shadermenu.SET_NAMES" />
+                <action android:name="app.lawnchair.shadermenu.SET_SLOT" />
+            </intent-filter>
+        </receiver>
 
         <receiver
             android:name="app.lawnchair.gestures.handlers.SleepMethodDeviceAdmin$SleepDeviceAdmin"

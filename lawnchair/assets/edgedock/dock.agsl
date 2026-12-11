@@ -1,0 +1,109 @@
+// Edge dock: HOLOGRAM (Lawnchair edge dock, local patch 2026-11-22).
+// Live copy: /data/local/tmp/shaderfx/dock.agsl (re-read every time the dock opens); this file is the built-in fallback.
+// Same inputs as guake.agsl. iAmount 1 = not there, 0 = solid. Open: 1->0 (beam sweeps UP as the dock rises),
+// close: 0->1. At rest (iAmount 0): a light hologram that stays readable -- fine upward scan lines, soft colour
+// split, a gentle shimmer and every few seconds a short dropout (the AuraOrbit ball's flicker).
+uniform shader content;
+uniform float2 iResolution;
+uniform float iAmount;
+uniform float iTime;
+
+const half3 HOLO = half3(0.40, 1.00, 0.91);        // comrade teal #66FFE8
+
+// at-rest look (live-tunable)
+const float REST_TINT  = 0.18;   // how much the content is pulled toward HOLO
+const float REST_SPLIT = 1.6;    // px colour split
+const float REST_SCAN  = 0.10;   // scan line depth
+const float SCAN_SPEED = 38.0;   // px per second, upward
+const float SHIMMER    = 0.05;   // brightness shimmer
+const float DROPOUT_EVERY = 5.0; // seconds between short dropouts (on average)
+
+float h(float2 p) { return fract(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+float vnoise(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(float2(i, 0.0)), h(float2(i + 1.0, 0.0)), f); }
+
+// cyberpunk pass (2026-11-22, user: "more fancy, less tame"): sweep bar, glitch slices, edge split, edge pulse
+const float SWEEP_EVERY = 3.2;   // s between light bars sweeping up through the panel
+const float GLITCH_EVERY = 2.6;  // s between short horizontal glitch slices (on average)
+const half3 RED = half3(0.88, 0.0, 0.19); // Comrade Icons red #E00030
+
+half4 rest(float2 c, float t) {
+    float W = iResolution.x;
+    float H = iResolution.y;
+    // glitch: a thin horizontal band shifts sideways for ~80 ms, once in a while
+    float gs = floor(t / GLITCH_EVERY);
+    float gat = h(float2(gs, 7.0)) * GLITCH_EVERY;
+    float gdt = t - gs * GLITCH_EVERY - gat;
+    float gy = h(float2(gs, 9.0)) * H;
+    float gh = 6.0 + 18.0 * h(float2(gs, 11.0));
+    float inBand = (gdt > 0.0 && gdt < 0.08 && abs(c.y - gy) < gh) ? 1.0 : 0.0;
+    float2 p = float2(c.x + inBand * (h(float2(gs, 13.0)) - 0.5) * 36.0, c.y);
+
+    // colour split grows toward the left/right edges
+    float edgeX = abs(c.x / W - 0.5) * 2.0;
+    float split = REST_SPLIT + 3.0 * edgeX * edgeX + inBand * 6.0;
+    half4 base = content.eval(p);
+    half4 col = half4(content.eval(p + float2(split, 0.0)).r, base.g, content.eval(p - float2(split, 0.0)).b, base.a);
+    half lum = dot(col.rgb, half3(0.299, 0.587, 0.114));
+    col.rgb = mix(col.rgb, HOLO * (lum * 1.3 + 0.05 * col.a), half(REST_TINT));
+    // the glitch band flashes red
+    col.rgb = mix(col.rgb, RED * (lum + 0.3) * col.a, half(inBand * 0.6));
+
+    float scan = 1.0 - REST_SCAN * (0.5 + 0.5 * sin((c.y + t * SCAN_SPEED) * 1.0472));
+    float shim = 1.0 - SHIMMER * vnoise(t * 7.0);
+    float slot = floor(t / DROPOUT_EVERY);
+    float at = h(float2(slot, 3.0)) * DROPOUT_EVERY;
+    float dt = t - slot * DROPOUT_EVERY - at;
+    float drop = (dt > 0.0 && dt < 0.09) ? 0.55 : 1.0;
+    col *= half(scan * shim * drop);
+
+    // light bar sweeping up through the panel
+    float ph = fract(t / SWEEP_EVERY);
+    float sy = H * (1.15 - ph * 1.4);
+    float bar = exp(-abs(c.y - sy) / 10.0) * 0.55 + exp(-abs(c.y - sy) / 60.0) * 0.12;
+    col.rgb += HOLO * half(bar) * col.a;
+
+    // edge glow pulse along the panel outline (alpha edge)
+    float aL = content.eval(c - float2(3.0, 0.0)).a;
+    float aR = content.eval(c + float2(3.0, 0.0)).a;
+    float aU = content.eval(c - float2(0.0, 3.0)).a;
+    float aD = content.eval(c + float2(0.0, 3.0)).a;
+    float rim = clamp(abs(aL - aR) + abs(aU - aD), 0.0, 1.0);
+    float pulse = 0.55 + 0.45 * sin(t * 2.4);
+    half3 rimCol = mix(HOLO, RED, half(step(0.82, h(float2(floor(t * 1.5), 21.0)))));
+    col.rgb += rimCol * half(rim * pulse * 0.6);
+    col.a = max(col.a, half(rim * pulse * 0.4));
+    return col;
+}
+
+half4 main(float2 c) {
+    float a = clamp(iAmount, 0.0, 1.0);
+    float t = iTime;
+    if (a <= 0.001) return rest(c, t);
+    float H = iResolution.y;
+
+    // beam: bottom -> top while materializing (a 1 -> 0)
+    float jit = (h(float2(floor(t * 30.0), 2.0)) - 0.5) * 10.0 * a;
+    float reveal = H - ((1.0 - a) * (H + 120.0) - 60.0) + jit;          // y of the beam
+    float edge = (vnoise(c.x * 0.008 + t * 3.0) - 0.5) * 30.0
+               + (vnoise(c.x * 0.05 - t * 13.0) - 0.5) * 10.0;
+    float d = reveal + edge - c.y;               // > 0 = not yet drawn (above the beam)
+    float w = 3.0 + 8.0 * vnoise(c.x * 0.02 + t * 6.0);
+    float seg = 0.3 + 0.7 * smoothstep(0.3, 0.55, vnoise(c.x * 0.012 + t * 8.0));
+    float beam = exp(-abs(d) / w) * seg * (0.65 + 0.7 * h(float2(floor(t * 45.0), 4.0)));
+    float halo = exp(-abs(d) / 40.0) * (0.6 + 0.4 * seg);
+
+    float wob = (sin(c.y * 0.05 + t * 23.0) * 0.6 + (vnoise(c.y * 0.02 + t * 9.0) - 0.5)) * 24.0 * a;
+    float2 p = float2(c.x + wob, c.y);
+    float sp = 8.0 * a + 4.0 * halo;
+    half4 base = content.eval(p);
+    half4 col = half4(content.eval(p + float2(sp, 0.0)).r, base.g, content.eval(p - float2(sp, 0.0)).b, base.a);
+    half lum = dot(col.rgb, half3(0.299, 0.587, 0.114));
+    col.rgb = mix(col.rgb, HOLO * (lum * 1.4 + 0.08 * col.a), half(max(a * 0.85, REST_TINT)));
+    float scan = 1.0 - 0.4 * a * (0.5 + 0.5 * sin((c.y + t * 240.0) * 2.1));
+    col *= half(scan);
+
+    float vis = 1.0 - smoothstep(-5.0, 5.0, d);
+    col *= half(vis);
+    half3 glow = HOLO * half(beam * 1.2 + halo * 0.3);
+    return half4(col.rgb + glow, max(col.a, half(beam * 0.9 + halo * 0.2)));
+}

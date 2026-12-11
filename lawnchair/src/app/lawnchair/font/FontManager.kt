@@ -9,6 +9,8 @@ import androidx.core.content.res.use
 import androidx.lifecycle.lifecycleScope
 import app.lawnchair.preferences.BasePreferenceManager
 import app.lawnchair.preferences.PreferenceManager
+import app.lawnchair.preferences2.PreferenceManager2
+import app.lawnchair.preferences2.firstCached
 import app.lawnchair.util.lookupLifecycleOwner
 import app.lawnchair.util.runOnMainThread
 import com.android.launcher3.R
@@ -18,6 +20,7 @@ import com.android.launcher3.dagger.LauncherAppSingleton
 import com.android.launcher3.util.DaggerSingletonObject
 import com.android.launcher3.util.SafeCloseable
 import javax.inject.Inject
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 @LauncherAppSingleton
@@ -30,6 +33,12 @@ class FontManager @Inject constructor(
     private val specMap = createFontMap()
 
     private val variableFonts = mutableMapOf<String, FontCache.Font>()
+
+    // Local patch (2026-11-22): text outside a lifecycle-owning window (overlays, popups, views
+    // not attached yet) used to keep the system font silently; it now loads on this scope.
+    private val fallbackScope = MainScope()
+
+    private val prefs2 = PreferenceManager2.getInstance(context)
 
     private fun createFontMap(): Map<Int, FontSpec> {
         val sansSerif = Typeface.SANS_SERIF
@@ -81,6 +90,18 @@ class FontManager @Inject constructor(
                 }
             }
 
+            // Local patch (2026-11-22): with custom fonts on, the user's fonts win over the
+            // built-in Google Sans Flex styles (that early return is why they "stuck nowhere").
+            if (prefs2.enableFontSelection.firstCached()) {
+                if (fontType == -1) {
+                    val family = fontFamily.orEmpty()
+                    val isHeading = listOf("display", "headline", "title").any { family.contains(it) }
+                    fontType = if (isHeading) R.id.font_heading else R.id.font_body
+                }
+                setCustomFont(textView, fontType, fontWeight)
+                return
+            }
+
             val gsfAxes = GoogleSansFlexVariableFont.axesFor(fontFamily)
             if (gsfAxes != null) {
                 val font = variableFonts.getOrPut(fontFamily!!) {
@@ -104,8 +125,8 @@ class FontManager @Inject constructor(
     }
 
     private fun applyFont(textView: TextView, font: FontCache.Font, fallback: Typeface? = null) {
-        val lifecycleOwner = textView.context.lookupLifecycleOwner() ?: return
-        lifecycleOwner.lifecycleScope.launch {
+        val scope = textView.context.lookupLifecycleOwner()?.lifecycleScope ?: fallbackScope
+        scope.launch {
             val typeface = fontCache.getTypeface(font) ?: fallback ?: return@launch
             runOnMainThread {
                 textView.typeface = typeface

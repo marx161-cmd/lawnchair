@@ -1,0 +1,59 @@
+diff --git a/src/com/android/launcher3/touch/WorkspaceTouchListener.java b/src/com/android/launcher3/touch/WorkspaceTouchListener.java
+index cc231cd..012219a 100644
+--- a/src/com/android/launcher3/touch/WorkspaceTouchListener.java
++++ b/src/com/android/launcher3/touch/WorkspaceTouchListener.java
+@@ -20,6 +20,7 @@ package com.android.launcher3.touch;
+ import static android.view.MotionEvent.ACTION_CANCEL;
+ import static android.view.MotionEvent.ACTION_DOWN;
+ import static android.view.MotionEvent.ACTION_MOVE;
++import static android.view.MotionEvent.ACTION_POINTER_DOWN;
+ import static android.view.MotionEvent.ACTION_POINTER_UP;
+ import static android.view.MotionEvent.ACTION_UP;
+ 
+@@ -83,6 +84,11 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+ 
+     private final GestureDetector mGestureDetector;
+     private boolean mDoubleTapPending = false;
++    // Local patch (2026-10-19): the long-press menu opens on LIFT, and never once a second finger
++    // has landed -- ShaderEditor's tap-tempo gesture (hold + tap with another finger) no longer
++    // pops it while the first finger is held.
++    private boolean mLongPressArmed = false;
++    private boolean mMultiTouch = false;
+ 
+     DevicePolicyManager mDpm;
+ 
+@@ -101,6 +107,12 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+         int action = ev.getActionMasked();
+         if (action == ACTION_DOWN) {
+             mDoubleTapPending = false;
++            mLongPressArmed = false;
++            mMultiTouch = false;
++        } else if (action == ACTION_POINTER_DOWN) {
++            mMultiTouch = true;
++            mLongPressArmed = false;
++            cancelLongPress();
+         }
+ 
+         mGestureDetector.onTouchEvent(ev);
+@@ -194,6 +206,10 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+             }
+         }
+ 
++        if (action == ACTION_UP && mLongPressArmed && !mMultiTouch) {
++            mLongPressArmed = false;
++            maybeShowMenu();
++        }
+         if (action == ACTION_UP || action == ACTION_CANCEL) {
+             cancelLongPress();
+         }
+@@ -234,7 +250,9 @@ public class WorkspaceTouchListener extends GestureDetector.SimpleOnGestureListe
+             // Stop mouse long press events from showing the menu.
+             return;
+         }
+-        maybeShowMenu();
++        if (mLongPressState == STATE_REQUESTED && !mMultiTouch) {
++            mLongPressArmed = true;   // shown on ACTION_UP (local patch, see mLongPressArmed)
++        }
+     }
+ 
+     private void maybeShowMenu() {

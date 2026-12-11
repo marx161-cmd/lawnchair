@@ -53,9 +53,24 @@ fun LawnchairTheme(
     content: @Composable () -> Unit,
 ) {
     val colorScheme = getColorScheme(darkTheme = darkTheme)
+    // Local patch (2026-11-22): Compose screens use the chosen custom fonts too, not only Views.
+    val fontSelection = preferenceManager2().enableFontSelection.asState().value
+    val prefs = preferenceManager()
+    val typography = remember(fontSelection) {
+        if (fontSelection) {
+            customFontTypography(
+                heading = prefs.fontHeading.get().composeFontFamily,
+                headingMedium = prefs.fontHeadingMedium.get().composeFontFamily,
+                body = prefs.fontBody.get().composeFontFamily,
+                bodyMedium = prefs.fontBodyMedium.get().composeFontFamily,
+            )
+        } else {
+            Typography
+        }
+    }
     MaterialExpressiveTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = typography,
         content = content,
         shapes = Shapes,
         motionScheme = MotionScheme.expressive(),

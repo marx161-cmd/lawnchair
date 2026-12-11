@@ -78,6 +78,8 @@ class LawnchairApp : LauncherApplication() {
         registerActivityLifecycleCallbacks(activityHandler)
         // Framework crash workaround on Android 15 and below, see DecorReattachGuard.
         DecorReattachGuard.install(this)
+        // Local patch (2026-11-22): edge dock broadcast triggers.
+        app.lawnchair.edgedock.EdgeDock.init(this)
         scheduleBaselineProfileInstall()
     }
 

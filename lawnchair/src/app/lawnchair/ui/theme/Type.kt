@@ -17,9 +17,52 @@
 package app.lawnchair.ui.theme
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.sp
 
 private val base = Typography()
+
+/** Local patch (2026-11-22): the same type scale, set in the user's custom launcher fonts. */
+fun customFontTypography(
+    heading: FontFamily,
+    headingMedium: FontFamily,
+    body: FontFamily,
+    bodyMedium: FontFamily,
+): Typography {
+    val t = Typography
+    return Typography(
+        displayLarge = t.displayLarge.copy(fontFamily = heading),
+        displayMedium = t.displayMedium.copy(fontFamily = heading),
+        displaySmall = t.displaySmall.copy(fontFamily = heading),
+        headlineLarge = t.headlineLarge.copy(fontFamily = heading),
+        headlineMedium = t.headlineMedium.copy(fontFamily = heading),
+        headlineSmall = t.headlineSmall.copy(fontFamily = heading),
+        titleLarge = t.titleLarge.copy(fontFamily = headingMedium),
+        titleMedium = t.titleMedium.copy(fontFamily = headingMedium),
+        titleSmall = t.titleSmall.copy(fontFamily = headingMedium),
+        bodyLarge = t.bodyLarge.copy(fontFamily = body),
+        bodyMedium = t.bodyMedium.copy(fontFamily = body),
+        bodySmall = t.bodySmall.copy(fontFamily = body),
+        labelLarge = t.labelLarge.copy(fontFamily = bodyMedium),
+        labelMedium = t.labelMedium.copy(fontFamily = bodyMedium),
+        labelSmall = t.labelSmall.copy(fontFamily = bodyMedium),
+        displayLargeEmphasized = t.displayLargeEmphasized.copy(fontFamily = heading),
+        displayMediumEmphasized = t.displayMediumEmphasized.copy(fontFamily = heading),
+        displaySmallEmphasized = t.displaySmallEmphasized.copy(fontFamily = heading),
+        headlineLargeEmphasized = t.headlineLargeEmphasized.copy(fontFamily = heading),
+        headlineMediumEmphasized = t.headlineMediumEmphasized.copy(fontFamily = heading),
+        headlineSmallEmphasized = t.headlineSmallEmphasized.copy(fontFamily = heading),
+        titleLargeEmphasized = t.titleLargeEmphasized.copy(fontFamily = headingMedium),
+        titleMediumEmphasized = t.titleMediumEmphasized.copy(fontFamily = headingMedium),
+        titleSmallEmphasized = t.titleSmallEmphasized.copy(fontFamily = headingMedium),
+        bodyLargeEmphasized = t.bodyLargeEmphasized.copy(fontFamily = body),
+        bodyMediumEmphasized = t.bodyMediumEmphasized.copy(fontFamily = body),
+        bodySmallEmphasized = t.bodySmallEmphasized.copy(fontFamily = body),
+        labelLargeEmphasized = t.labelLargeEmphasized.copy(fontFamily = bodyMedium),
+        labelMediumEmphasized = t.labelMediumEmphasized.copy(fontFamily = bodyMedium),
+        labelSmallEmphasized = t.labelSmallEmphasized.copy(fontFamily = bodyMedium),
+    )
+}
 
 val Typography = Typography(
     displayLarge = base.displayLarge.copy(fontFamily = GoogleSansFlex.Display.Emphasized.Large),

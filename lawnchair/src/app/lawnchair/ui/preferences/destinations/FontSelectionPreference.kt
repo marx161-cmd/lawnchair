@@ -84,6 +84,8 @@ fun FontSelection(
         googleSansFlexVariants["600"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_semi_bold))
         googleSansFlexVariants["700"] = FontCache.ResourceFont(context, R.font.googlesansflex_variable, "Google Sans Flex " + context.getString(R.string.font_weight_bold))
         list.add(FontCache.Family("Google Sans Flex", googleSansFlexVariants))
+        // Local patch (2026-11-22): bundled Termux + Kustom fonts, ahead of the Google Fonts list.
+        list.addAll(app.lawnchair.font.ComradeFonts.families(context))
         GoogleFontsListing.INSTANCE.get(context).getFonts().mapTo(list) { font ->
             val variantsMap = HashMap<String, FontCache.Font>()
             val variants = font.variants.toTypedArray()

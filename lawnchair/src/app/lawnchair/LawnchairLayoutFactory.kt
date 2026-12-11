@@ -29,11 +29,27 @@ class LawnchairLayoutFactory(context: Context) :
         context: Context,
         attrs: AttributeSet,
     ): View? {
-        val view = constructorMap[name]?.let { it(context, attrs) }
+        val view = constructorMap[name]?.let { it(context, attrs) } ?: createOtherTextView(name, context, attrs)
         if (view is TextView) {
             runCatching { fontManager.overrideFont(view, attrs) }
         }
         return view
+    }
+
+    // Local patch (2026-11-22): every TextView subclass (folder names, shortcut labels, smartspace
+    // and other custom text classes) also goes through FontManager, not only the four names above.
+    private val textViewClassCache = HashMap<String, Boolean>()
+
+    private fun createOtherTextView(name: String, context: Context, attrs: AttributeSet): View? {
+        if (name == "view" || name == "fragment" || name == "include" || name == "merge") return null
+        val fullName = if ('.' in name) name else "android.widget.$name"
+        val isText = textViewClassCache.getOrPut(fullName) {
+            runCatching {
+                TextView::class.java.isAssignableFrom(Class.forName(fullName, false, context.classLoader))
+            }.getOrDefault(false)
+        }
+        if (!isText) return null
+        return runCatching { LayoutInflater.from(context).createView(context, fullName, null, attrs) }.getOrNull()
     }
 
     override fun onCreateView(name: String, context: Context, attrs: AttributeSet): View? {

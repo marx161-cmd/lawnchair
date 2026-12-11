@@ -54,12 +54,15 @@ class VerticalSwipeTouchController(
             prefs.swipeDownGestureHandler.get()
                 .onEach { overrideSwipeDown = it != prefs.swipeDownGestureHandler.defaultValue && it !is GestureHandlerConfig.OpenNotifications }
                 .launchIn(this)
-            // Override when a custom gesture handler is configured, as launcher does not handle these by default
+            // Local patch (2026-11-27): ALWAYS take two-finger vertical swipes, including when the
+            // handler is NoOp. Upstream only overrode non-NoOp handlers ("launcher does not handle
+            // these by default"), so a silent/NoOp setting fell through to AllAppsSwipeController and
+            // a two-finger swipe up still opened the app drawer. NoOp here now means "swallow it".
             prefs.twoFingerSwipeUpGestureHandler.get()
-                .onEach { overrideTwoFingerSwipeUp = it !is GestureHandlerConfig.NoOp }
+                .onEach { overrideTwoFingerSwipeUp = true }
                 .launchIn(this)
             prefs.twoFingerSwipeDownGestureHandler.get()
-                .onEach { overrideTwoFingerSwipeDown = it !is GestureHandlerConfig.NoOp }
+                .onEach { overrideTwoFingerSwipeDown = true }
                 .launchIn(this)
         }
     }
