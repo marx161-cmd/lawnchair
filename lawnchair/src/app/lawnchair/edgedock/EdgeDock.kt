@@ -751,14 +751,19 @@ object EdgeDock {
                         ),
                     )
                 }
+                // ONE shelf tile (owner 2026-12-25): tap = ShaderEditor's wallpaper shelf, swipe up = Diana's shelf,
+                // swipe down = Plenum's shelf (each app has its own shelf + receiver; a hold does nothing)
                 strip.addView(
-                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
+                    GestureTile(
+                        context,
+                        icon = context.getDrawable(R.drawable.ic_wallpaper)?.mutate()?.apply { setTint(RED) }
+                            ?.let { android.graphics.drawable.InsetDrawable(it, dp(9f).toInt()) },
+                        onTap = { toggleShelf() },
+                        onUp = { toggleShelf(DIANA_SHELF, ACTION_DIANA_SHELF) },
+                        onDown = { toggleShelf(PLENUM_SHELF, ACTION_PLENUM_SHELF) },
+                        onLong = {},
+                    ),
                 )
-                // the other apps' shelves: their own icon, same toggle (shown only while the app is installed)
-                for ((shelf, action) in listOf(DIANA_SHELF to ACTION_DIANA_SHELF, PLENUM_SHELF to ACTION_PLENUM_SHELF)) {
-                    val icon = runCatching { context.packageManager.getApplicationIcon(shelf.packageName) }.getOrNull() ?: continue
-                    strip.addView(tile(icon, null, onClick = { toggleShelf(shelf, action) }))
-                }
             } else {
                 search(apps, q).forEach { a ->
                     strip.addView(tile(packIcon(a.componentName) ?: a.bitmap?.newIcon(context), a.title?.toString(), onClick = { launchApp(a) }))

@@ -1,5 +1,5 @@
 diff --git a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
-index a3446ab..7a3ada3 100644
+index a3446ab..acfb51c 100644
 --- a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
 +++ b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
 @@ -112,6 +112,12 @@ object EdgeDock {
@@ -15,19 +15,27 @@ index a3446ab..7a3ada3 100644
      private val TASKS = listOf(
          "Device controls" to "Open device controls",   // examples/device-controls.yaml
          "Pixel heal all" to "Pixel: heal all",         // examples/pixel-heal-all.yaml
-@@ -748,6 +754,11 @@ object EdgeDock {
+@@ -745,8 +751,18 @@ object EdgeDock {
+                         ),
+                     )
+                 }
++                // ONE shelf tile (owner 2026-12-25): tap = ShaderEditor's wallpaper shelf, swipe up = Diana's shelf,
++                // swipe down = Plenum's shelf (each app has its own shelf + receiver; a hold does nothing)
                  strip.addView(
-                     tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
+-                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
++                    GestureTile(
++                        context,
++                        icon = context.getDrawable(R.drawable.ic_wallpaper)?.mutate()?.apply { setTint(RED) }
++                            ?.let { android.graphics.drawable.InsetDrawable(it, dp(9f).toInt()) },
++                        onTap = { toggleShelf() },
++                        onUp = { toggleShelf(DIANA_SHELF, ACTION_DIANA_SHELF) },
++                        onDown = { toggleShelf(PLENUM_SHELF, ACTION_PLENUM_SHELF) },
++                        onLong = {},
++                    ),
                  )
-+                // the other apps' shelves: their own icon, same toggle (shown only while the app is installed)
-+                for ((shelf, action) in listOf(DIANA_SHELF to ACTION_DIANA_SHELF, PLENUM_SHELF to ACTION_PLENUM_SHELF)) {
-+                    val icon = runCatching { context.packageManager.getApplicationIcon(shelf.packageName) }.getOrNull() ?: continue
-+                    strip.addView(tile(icon, null, onClick = { toggleShelf(shelf, action) }))
-+                }
              } else {
                  search(apps, q).forEach { a ->
-                     strip.addView(tile(packIcon(a.componentName) ?: a.bitmap?.newIcon(context), a.title?.toString(), onClick = { launchApp(a) }))
-@@ -784,9 +795,9 @@ object EdgeDock {
+@@ -784,9 +800,9 @@ object EdgeDock {
          }
  
          /** 2026-12-25: the shader tile opens / closes ShaderEditor's wallpaper shelf (needs WRITE_SECURE_SETTINGS). */
