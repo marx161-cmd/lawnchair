@@ -1,0 +1,41 @@
+diff --git a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+index a3446ab..7a3ada3 100644
+--- a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
++++ b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+@@ -112,6 +112,12 @@ object EdgeDock {
+     // 2026-12-25: the shader tile toggles ShaderEditor's wallpaper shelf (its receiver needs WRITE_SECURE_SETTINGS)
+     private val SHADER_EDITOR = ComponentName("com.termux.shadereditor", "com.termux.shadereditor.receiver.WallpaperControlReceiver")
+     private const val ACTION_TOGGLE_SHELF = "com.termux.shadereditor.action.TOGGLE_SHELF"
++    // 2026-12-25: the same kind of tile for Diana's and Plenum's own shelves (each app has its own shelf + receiver,
++    // owner decision: per app, uniform; both receivers need WRITE_SECURE_SETTINGS like ShaderEditor's)
++    private val DIANA_SHELF = ComponentName("com.termux.diana.root.noir", "com.limelight.ShelfReceiver")
++    private const val ACTION_DIANA_SHELF = "com.termux.diana.action.TOGGLE_SHELF"
++    private val PLENUM_SHELF = ComponentName("com.termux.plenum", "me.rerere.rikkahub.ui.shelf.PlenumShelfReceiver")
++    private const val ACTION_PLENUM_SHELF = "com.termux.plenum.action.TOGGLE_SHELF"
+     private val TASKS = listOf(
+         "Device controls" to "Open device controls",   // examples/device-controls.yaml
+         "Pixel heal all" to "Pixel: heal all",         // examples/pixel-heal-all.yaml
+@@ -748,6 +754,11 @@ object EdgeDock {
+                 strip.addView(
+                     tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
+                 )
++                // the other apps' shelves: their own icon, same toggle (shown only while the app is installed)
++                for ((shelf, action) in listOf(DIANA_SHELF to ACTION_DIANA_SHELF, PLENUM_SHELF to ACTION_PLENUM_SHELF)) {
++                    val icon = runCatching { context.packageManager.getApplicationIcon(shelf.packageName) }.getOrNull() ?: continue
++                    strip.addView(tile(icon, null, onClick = { toggleShelf(shelf, action) }))
++                }
+             } else {
+                 search(apps, q).forEach { a ->
+                     strip.addView(tile(packIcon(a.componentName) ?: a.bitmap?.newIcon(context), a.title?.toString(), onClick = { launchApp(a) }))
+@@ -784,9 +795,9 @@ object EdgeDock {
+         }
+ 
+         /** 2026-12-25: the shader tile opens / closes ShaderEditor's wallpaper shelf (needs WRITE_SECURE_SETTINGS). */
+-        private fun toggleShelf() {
++        private fun toggleShelf(shelf: ComponentName = SHADER_EDITOR, action: String = ACTION_TOGGLE_SHELF) {
+             try {
+-                context.sendBroadcast(Intent(ACTION_TOGGLE_SHELF).setComponent(SHADER_EDITOR))
++                context.sendBroadcast(Intent(action).setComponent(shelf))
+             } catch (e: Exception) {
+                 Log.w(TAG, "shelf toggle failed", e)
+             }
