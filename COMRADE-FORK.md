@@ -5,7 +5,8 @@ Branch `comrade-16` = upstream `16-dev` plus three local patches (also in `local
 1. theme-icon NPE fix + static clock,
 2. workspace long-press menu opens on lift,
 3. **edge dock**: a hologram dock over any app (opened by a Quick-tap / trigger activity), Nova-style tap and swipe
-   slots, app search, shader slots (`assets/edgedock/dock.agsl`), edge handles on the home screen, and a block of
+   slots, app search, hologram look (`assets/edgedock/dock.agsl`), a wallpaper tile that toggles ShaderEditor's
+   wallpaper shelf (since 2026-12-25; the dock's own shader page was removed), edge handles on the home screen, and a block of
    bundled fonts at the top of the font picker.
 
 The bundled fonts (`lawnchair/assets/comrade_fonts/`, Adwaita Mono, Termux and Kustom fonts) are **not included**

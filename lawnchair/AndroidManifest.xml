@@ -141,16 +141,6 @@
             android:taskAffinity=""
             android:theme="@style/Theme.Transparent" />
 
-        <!-- Local patch (2026-11-22): shader menu slots / shader list from Termux -->
-        <receiver
-            android:name="app.lawnchair.edgedock.ShaderMenu$Receiver"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="app.lawnchair.shadermenu.SET_NAMES" />
-                <action android:name="app.lawnchair.shadermenu.SET_SLOT" />
-            </intent-filter>
-        </receiver>
-
         <receiver
             android:name="app.lawnchair.gestures.handlers.SleepMethodDeviceAdmin$SleepDeviceAdmin"
             android:description="@string/dt2s_admin_hint"

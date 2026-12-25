@@ -4,7 +4,9 @@
  *   [ app strip: 5 app slots + shader button ]   <- while typing: one strip of app suggestions + "web" (Firefox)
  *   [ (ball icon) | search field            ]   <- icon = AuraOrbit ball; Enter = first suggestion
  *
- * The shader button turns the dock into the shader slots (ShaderMenu); hold an app slot to pick its app.
+ * The shader button (2026-12-25) closes the dock and toggles ShaderEditor's wallpaper shelf (TOGGLE_SHELF broadcast,
+ * ShaderEditor v156 SHELF_STATE.md): the picked wallpapers + the running wallpaper's controls live there now; the dock's
+ * own shader page (ShaderMenu) is gone. Hold an app slot to pick its app.
  * The whole panel is drawn through dock.agsl (hologram), read from /data/local/tmp/shaderfx/dock.agsl when
  * readable, else the copy in assets/edgedock/. Effects only run while the dock is open.
  *
@@ -107,6 +109,9 @@ object EdgeDock {
     // Slot type "cs:<task name>": run a Cybersyn task (Cybersyn is UID 1000, so it can open things apps cannot, e.g.
     // the non-exported SystemUI device controls). Needs android.permission.DUMP granted to Lawnchair (pm grant).
     private val CYBERSYN = ComponentName("com.termux.cybersyn", "com.termux.cybersyn.core.external.AutomationCliReceiver")
+    // 2026-12-25: the shader tile toggles ShaderEditor's wallpaper shelf (its receiver needs WRITE_SECURE_SETTINGS)
+    private val SHADER_EDITOR = ComponentName("com.termux.shadereditor", "com.termux.shadereditor.receiver.WallpaperControlReceiver")
+    private const val ACTION_TOGGLE_SHELF = "com.termux.shadereditor.action.TOGGLE_SHELF"
     private val TASKS = listOf(
         "Device controls" to "Open device controls",   // examples/device-controls.yaml
         "Pixel heal all" to "Pixel: heal all",         // examples/pixel-heal-all.yaml
@@ -530,15 +535,8 @@ object EdgeDock {
         }
     }
 
-    /** Row + navigation helpers shared with the shader page. */
-    interface Ui {
-        fun row(text: String, dim: Boolean = false, highlight: Boolean = false, onClick: () -> Unit, onLong: (() -> Unit)? = null): View
-        fun pushBack(action: () -> Unit)
-        fun goBack(): Boolean
-    }
-
     @SuppressLint("ViewConstructor")
-    private class DockRoot(context: Context) : FrameLayout(context), Ui {
+    private class DockRoot(context: Context) : FrameLayout(context) {
 
         private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
 
@@ -748,7 +746,7 @@ object EdgeDock {
                     )
                 }
                 strip.addView(
-                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { showShaders() }),
+                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
                 )
             } else {
                 search(apps, q).forEach { a ->
@@ -785,9 +783,14 @@ object EdgeDock {
             refreshStrip()
         }
 
-        private fun showShaders() {
-            backStack.add { showMain() }
-            showList { ShaderMenu.fillSlots(it, this, onSwitched = { hide() }) }
+        /** 2026-12-25: the shader tile opens / closes ShaderEditor's wallpaper shelf (needs WRITE_SECURE_SETTINGS). */
+        private fun toggleShelf() {
+            try {
+                context.sendBroadcast(Intent(ACTION_TOGGLE_SHELF).setComponent(SHADER_EDITOR))
+            } catch (e: Exception) {
+                Log.w(TAG, "shelf toggle failed", e)
+            }
+            hide()
         }
 
         /** value -> (icon, launch); null when empty or the app/shortcut is gone. */
@@ -907,19 +910,10 @@ object EdgeDock {
             listScroll.layoutParams = lp
         }
 
-        // ---- Ui ----------------------------------------------------------------------------------
-        override fun row(text: String, dim: Boolean, highlight: Boolean, onClick: () -> Unit, onLong: (() -> Unit)?): View {
+        // ---- rows + back stack ----------------------------------------------------------------------
+        private fun row(text: String, dim: Boolean = false, highlight: Boolean = false, onClick: () -> Unit): View {
             return TextView(context).apply {
-                // "1  ·  name" / "1  ▶  name" from the shader page -> red [01] tag
-                val m = Regex("^(\\d+)\\s+(·|▶)\\s+(.*)$").find(text)
-                if (m != null) {
-                    val tag = "[" + m.groupValues[1].padStart(2, '0') + "] "
-                    val sp = android.text.SpannableString(tag + m.groupValues[3])
-                    sp.setSpan(android.text.style.ForegroundColorSpan(RED), 0, tag.length, 0)
-                    this.text = sp
-                } else {
-                    this.text = text
-                }
+                this.text = text
                 setTextColor(if (dim) DIM else ACCENT)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
                 val p = dp(10f).toInt()
@@ -932,21 +926,10 @@ object EdgeDock {
                     it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     onClick()
                 }
-                if (onLong != null) {
-                    setOnLongClickListener {
-                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        onLong()
-                        true
-                    }
-                }
             }
         }
 
-        override fun pushBack(action: () -> Unit) {
-            backStack.add(action)
-        }
-
-        override fun goBack(): Boolean {
+        private fun goBack(): Boolean {
             val prev = backStack.removeLastOrNull() ?: return false
             prev()
             return true
