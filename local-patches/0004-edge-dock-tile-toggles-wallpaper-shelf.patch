@@ -1,0 +1,317 @@
+From acc86b263177b3b98bcea32a335b5adbf9e260fe Mon Sep 17 00:00:00 2001
+From: Marx <222994158+marx161-cmd@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 02:50:16 +0100
+Subject: [PATCH] edge dock: the wallpaper tile toggles ShaderEditor's
+ wallpaper shelf; the dock's shader page is deleted
+
+- EdgeDock.kt: tile -> TOGGLE_SHELF broadcast to ShaderEditor (v156) + close the dock; the Ui row interface,
+  the long-press row option and the [01] slot tags (only the shader page used them) are removed.
+- ShaderMenu.kt and its manifest receiver (SET_NAMES / SET_SLOT) are deleted; the 10 slots were migrated into
+  ShaderEditor's picked list (SHELF_STATE.md in the ShaderEditor repo).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01BH49e8Z3Bhm8NTW7FSeUfH
+---
+ COMRADE-FORK.md                               |   3 +-
+ lawnchair/AndroidManifest.xml                 |  10 --
+ .../src/app/lawnchair/edgedock/EdgeDock.kt    |  57 +++-----
+ .../src/app/lawnchair/edgedock/ShaderMenu.kt  | 137 ------------------
+ 4 files changed, 22 insertions(+), 185 deletions(-)
+ delete mode 100644 lawnchair/src/app/lawnchair/edgedock/ShaderMenu.kt
+
+diff --git a/COMRADE-FORK.md b/COMRADE-FORK.md
+index b3fb0e3..0e521fe 100644
+--- a/COMRADE-FORK.md
++++ b/COMRADE-FORK.md
+@@ -5,7 +5,8 @@ Branch `comrade-16` = upstream `16-dev` plus three local patches (also in `local
+ 1. theme-icon NPE fix + static clock,
+ 2. workspace long-press menu opens on lift,
+ 3. **edge dock**: a hologram dock over any app (opened by a Quick-tap / trigger activity), Nova-style tap and swipe
+-   slots, app search, shader slots (`assets/edgedock/dock.agsl`), edge handles on the home screen, and a block of
++   slots, app search, hologram look (`assets/edgedock/dock.agsl`), a wallpaper tile that toggles ShaderEditor's
++   wallpaper shelf (since 2026-12-25; the dock's own shader page was removed), edge handles on the home screen, and a block of
+    bundled fonts at the top of the font picker.
+ 
+ The bundled fonts (`lawnchair/assets/comrade_fonts/`, Adwaita Mono, Termux and Kustom fonts) are **not included**
+diff --git a/lawnchair/AndroidManifest.xml b/lawnchair/AndroidManifest.xml
+index e812585..8713b55 100644
+--- a/lawnchair/AndroidManifest.xml
++++ b/lawnchair/AndroidManifest.xml
+@@ -141,16 +141,6 @@
+             android:taskAffinity=""
+             android:theme="@style/Theme.Transparent" />
+ 
+-        <!-- Local patch (2026-11-22): shader menu slots / shader list from Termux -->
+-        <receiver
+-            android:name="app.lawnchair.edgedock.ShaderMenu$Receiver"
+-            android:exported="true">
+-            <intent-filter>
+-                <action android:name="app.lawnchair.shadermenu.SET_NAMES" />
+-                <action android:name="app.lawnchair.shadermenu.SET_SLOT" />
+-            </intent-filter>
+-        </receiver>
+-
+         <receiver
+             android:name="app.lawnchair.gestures.handlers.SleepMethodDeviceAdmin$SleepDeviceAdmin"
+             android:description="@string/dt2s_admin_hint"
+diff --git a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+index c46772d..a3446ab 100644
+--- a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
++++ b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+@@ -4,7 +4,9 @@
+  *   [ app strip: 5 app slots + shader button ]   <- while typing: one strip of app suggestions + "web" (Firefox)
+  *   [ (ball icon) | search field            ]   <- icon = AuraOrbit ball; Enter = first suggestion
+  *
+- * The shader button turns the dock into the shader slots (ShaderMenu); hold an app slot to pick its app.
++ * The shader button (2026-12-25) closes the dock and toggles ShaderEditor's wallpaper shelf (TOGGLE_SHELF broadcast,
++ * ShaderEditor v156 SHELF_STATE.md): the picked wallpapers + the running wallpaper's controls live there now; the dock's
++ * own shader page (ShaderMenu) is gone. Hold an app slot to pick its app.
+  * The whole panel is drawn through dock.agsl (hologram), read from /data/local/tmp/shaderfx/dock.agsl when
+  * readable, else the copy in assets/edgedock/. Effects only run while the dock is open.
+  *
+@@ -107,6 +109,9 @@ object EdgeDock {
+     // Slot type "cs:<task name>": run a Cybersyn task (Cybersyn is UID 1000, so it can open things apps cannot, e.g.
+     // the non-exported SystemUI device controls). Needs android.permission.DUMP granted to Lawnchair (pm grant).
+     private val CYBERSYN = ComponentName("com.termux.cybersyn", "com.termux.cybersyn.core.external.AutomationCliReceiver")
++    // 2026-12-25: the shader tile toggles ShaderEditor's wallpaper shelf (its receiver needs WRITE_SECURE_SETTINGS)
++    private val SHADER_EDITOR = ComponentName("com.termux.shadereditor", "com.termux.shadereditor.receiver.WallpaperControlReceiver")
++    private const val ACTION_TOGGLE_SHELF = "com.termux.shadereditor.action.TOGGLE_SHELF"
+     private val TASKS = listOf(
+         "Device controls" to "Open device controls",   // examples/device-controls.yaml
+         "Pixel heal all" to "Pixel: heal all",         // examples/pixel-heal-all.yaml
+@@ -530,15 +535,8 @@ object EdgeDock {
+         }
+     }
+ 
+-    /** Row + navigation helpers shared with the shader page. */
+-    interface Ui {
+-        fun row(text: String, dim: Boolean = false, highlight: Boolean = false, onClick: () -> Unit, onLong: (() -> Unit)? = null): View
+-        fun pushBack(action: () -> Unit)
+-        fun goBack(): Boolean
+-    }
+-
+     @SuppressLint("ViewConstructor")
+-    private class DockRoot(context: Context) : FrameLayout(context), Ui {
++    private class DockRoot(context: Context) : FrameLayout(context) {
+ 
+         private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
+ 
+@@ -748,7 +746,7 @@ object EdgeDock {
+                     )
+                 }
+                 strip.addView(
+-                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { showShaders() }),
++                    tile(context.getDrawable(R.drawable.ic_wallpaper), null, tint = true, onClick = { toggleShelf() }),
+                 )
+             } else {
+                 search(apps, q).forEach { a ->
+@@ -785,9 +783,14 @@ object EdgeDock {
+             refreshStrip()
+         }
+ 
+-        private fun showShaders() {
+-            backStack.add { showMain() }
+-            showList { ShaderMenu.fillSlots(it, this, onSwitched = { hide() }) }
++        /** 2026-12-25: the shader tile opens / closes ShaderEditor's wallpaper shelf (needs WRITE_SECURE_SETTINGS). */
++        private fun toggleShelf() {
++            try {
++                context.sendBroadcast(Intent(ACTION_TOGGLE_SHELF).setComponent(SHADER_EDITOR))
++            } catch (e: Exception) {
++                Log.w(TAG, "shelf toggle failed", e)
++            }
++            hide()
+         }
+ 
+         /** value -> (icon, launch); null when empty or the app/shortcut is gone. */
+@@ -907,19 +910,10 @@ object EdgeDock {
+             listScroll.layoutParams = lp
+         }
+ 
+-        // ---- Ui ----------------------------------------------------------------------------------
+-        override fun row(text: String, dim: Boolean, highlight: Boolean, onClick: () -> Unit, onLong: (() -> Unit)?): View {
++        // ---- rows + back stack ----------------------------------------------------------------------
++        private fun row(text: String, dim: Boolean = false, highlight: Boolean = false, onClick: () -> Unit): View {
+             return TextView(context).apply {
+-                // "1  ·  name" / "1  ▶  name" from the shader page -> red [01] tag
+-                val m = Regex("^(\\d+)\\s+(·|▶)\\s+(.*)$").find(text)
+-                if (m != null) {
+-                    val tag = "[" + m.groupValues[1].padStart(2, '0') + "] "
+-                    val sp = android.text.SpannableString(tag + m.groupValues[3])
+-                    sp.setSpan(android.text.style.ForegroundColorSpan(RED), 0, tag.length, 0)
+-                    this.text = sp
+-                } else {
+-                    this.text = text
+-                }
++                this.text = text
+                 setTextColor(if (dim) DIM else ACCENT)
+                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+                 val p = dp(10f).toInt()
+@@ -932,21 +926,10 @@ object EdgeDock {
+                     it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                     onClick()
+                 }
+-                if (onLong != null) {
+-                    setOnLongClickListener {
+-                        it.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+-                        onLong()
+-                        true
+-                    }
+-                }
+             }
+         }
+ 
+-        override fun pushBack(action: () -> Unit) {
+-            backStack.add(action)
+-        }
+-
+-        override fun goBack(): Boolean {
++        private fun goBack(): Boolean {
+             val prev = backStack.removeLastOrNull() ?: return false
+             prev()
+             return true
+diff --git a/lawnchair/src/app/lawnchair/edgedock/ShaderMenu.kt b/lawnchair/src/app/lawnchair/edgedock/ShaderMenu.kt
+deleted file mode 100644
+index 0ae9619..0000000
+--- a/lawnchair/src/app/lawnchair/edgedock/ShaderMenu.kt
++++ /dev/null
+@@ -1,137 +0,0 @@
+-/*
+- * Local patch (2026-11-22): shader slots, shown as a page inside the edge dock (shader button).
+- * A fixed number of slots, names only (nothing is previewed or rendered here). Tapping a slot sends
+- * ShaderEditor's SET_WALLPAPER broadcast, which swaps the shader in place inside the one running
+- * wallpaper engine -- unlike the ShaderEditor app menu there is never a second heavy shader running.
+- * Hold a slot to fill it from the shader list (newest first, with age).
+- *
+- * The list comes from Termux (Lawnchair cannot read ~/shaders): ~/bin/shader-menu-sync sends
+- *   am broadcast -a app.lawnchair.shadermenu.SET_NAMES -p app.lawnchair.nightly --es names "<epoch>\t<name>\n..."
+- * Slots can also be set directly: shader-menu-sync slot <1-6> <name>
+- *   (= am broadcast -a app.lawnchair.shadermenu.SET_SLOT -p app.lawnchair.nightly --ei slot <0-5> --es name <name>)
+- * Needs android.permission.WRITE_SECURE_SETTINGS granted (pm grant), ShaderEditor's receiver requires it.
+- */
+-package app.lawnchair.edgedock
+-
+-import android.content.BroadcastReceiver
+-import android.content.ComponentName
+-import android.content.Context
+-import android.content.Intent
+-import android.content.SharedPreferences
+-import android.util.Log
+-import android.widget.LinearLayout
+-
+-object ShaderMenu {
+-
+-    private const val TAG = "ShaderMenu"
+-    // Local patch (2026-11-27): 6 -> 10 slots (user had them full). The dock's shader page is a
+-    // scrollable list, so 10 rows just scroll instead of fitting fully.
+-    const val SLOT_COUNT = 10
+-    const val ACTION_SET_NAMES = "app.lawnchair.shadermenu.SET_NAMES"
+-    const val ACTION_SET_SLOT = "app.lawnchair.shadermenu.SET_SLOT"
+-
+-    private val SHADER_EDITOR = ComponentName("com.termux.shadereditor", "com.termux.shadereditor.receiver.WallpaperControlReceiver")
+-    private const val ACTION_SET_WALLPAPER = "com.termux.shadereditor.action.SET_WALLPAPER"
+-
+-    private fun prefs(c: Context): SharedPreferences = c.applicationContext.getSharedPreferences("shader_menu", Context.MODE_PRIVATE)
+-
+-    fun slots(c: Context): List<String> = (0 until SLOT_COUNT).map { prefs(c).getString("slot_$it", "").orEmpty() }
+-
+-    /** (name, modified epoch seconds or 0), newest first. Lines from Termux: "epoch<TAB>name". */
+-    fun names(c: Context): List<Pair<String, Long>> =
+-        prefs(c).getString("names", "").orEmpty().lines().mapNotNull { line ->
+-            val t = line.trim()
+-            if (t.isEmpty()) return@mapNotNull null
+-            val tab = t.indexOf('\t')
+-            if (tab > 0) {
+-                Pair(t.substring(tab + 1).removeSuffix(".glsl"), t.substring(0, tab).toLongOrNull() ?: 0L)
+-            } else {
+-                Pair(t.removeSuffix(".glsl"), 0L)
+-            }
+-        }.sortedByDescending { it.second }
+-
+-    fun setSlot(c: Context, slot: Int, name: String) {
+-        if (slot in 0 until SLOT_COUNT) prefs(c).edit().putString("slot_$slot", name.removeSuffix(".glsl")).apply()
+-    }
+-
+-    fun setNames(c: Context, names: String) = prefs(c).edit().putString("names", names).apply()
+-
+-    private fun active(c: Context) = prefs(c).getString("active", "").orEmpty()
+-
+-    fun switchTo(c: Context, name: String) {
+-        if (name.isEmpty()) return
+-        try {
+-            c.sendBroadcast(Intent(ACTION_SET_WALLPAPER).setComponent(SHADER_EDITOR).putExtra("shader", name))
+-            prefs(c).edit().putString("active", name).apply()
+-            Log.w(TAG, "switch -> $name")
+-        } catch (e: Exception) {
+-            Log.w(TAG, "switch failed", e)
+-        }
+-    }
+-
+-    private fun age(epoch: Long): String {
+-        if (epoch <= 0) return ""
+-        val s = System.currentTimeMillis() / 1000 - epoch
+-        return when {
+-            s < 86_400 -> "today"
+-            s < 14 * 86_400 -> "${s / 86_400}d"
+-            s < 60 * 86_400 -> "${s / (7 * 86_400)}w"
+-            else -> "${s / (30 * 86_400)}mo"
+-        }
+-    }
+-
+-    /** Fills [into] with the slot list. [ui] supplies the dock's row style; [onSwitched] closes the dock. */
+-    fun fillSlots(into: LinearLayout, ui: EdgeDock.Ui, onSwitched: () -> Unit) {
+-        val c = into.context
+-        into.removeAllViews()
+-        val active = active(c)
+-        slots(c).forEachIndexed { i, name ->
+-            val isActive = name.isNotEmpty() && name == active
+-            val label = if (name.isEmpty()) "${i + 1}  ·  empty (hold to fill)" else "${i + 1}  ${if (isActive) "▶" else "·"}  $name"
+-            into.addView(
+-                ui.row(
+-                    label,
+-                    dim = name.isEmpty(),
+-                    highlight = isActive,
+-                    onClick = {
+-                        if (name.isEmpty()) {
+-                            fillPicker(into, ui, i, onSwitched)
+-                        } else {
+-                            switchTo(c, name)
+-                            onSwitched()
+-                        }
+-                    },
+-                    onLong = { fillPicker(into, ui, i, onSwitched) },
+-                ),
+-            )
+-        }
+-    }
+-
+-    private fun fillPicker(into: LinearLayout, ui: EdgeDock.Ui, slot: Int, onSwitched: () -> Unit) {
+-        val c = into.context
+-        into.removeAllViews()
+-        ui.pushBack { fillSlots(into, ui, onSwitched) }
+-        into.addView(ui.row("←  slot ${slot + 1}", highlight = true, onClick = { ui.goBack() }))
+-        if (slots(c)[slot].isNotEmpty()) {
+-            into.addView(ui.row("clear this slot", dim = true, onClick = { setSlot(c, slot, ""); ui.goBack() }))
+-        }
+-        val names = names(c)
+-        if (names.isEmpty()) {
+-            into.addView(ui.row("no shader list yet: run shader-menu-sync in Termux", dim = true, onClick = {}))
+-        }
+-        names.forEach { (n, t) ->
+-            val a = age(t)
+-            into.addView(ui.row(if (a.isEmpty()) n else "$a  ·  $n", onClick = { setSlot(c, slot, n); ui.goBack() }))
+-        }
+-    }
+-
+-    /** Static receiver: works even before the launcher has started. */
+-    class Receiver : BroadcastReceiver() {
+-        override fun onReceive(context: Context, intent: Intent) {
+-            when (intent.action) {
+-                ACTION_SET_NAMES -> setNames(context, intent.getStringExtra("names").orEmpty())
+-                ACTION_SET_SLOT -> setSlot(context, intent.getIntExtra("slot", -1), intent.getStringExtra("name").orEmpty())
+-            }
+-        }
+-    }
+-}
+-- 
+2.56.1
+
