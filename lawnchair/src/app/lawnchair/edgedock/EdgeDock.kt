@@ -102,6 +102,9 @@ object EdgeDock {
     private val BALL = ComponentName("dev.jaimin.auraorbit.lite", "dev.jaimin.auraorbit.SphereModeActivity")
     // The remote opens itself in the ROM's floating window (RemoteActivity.requestFreeform)
     private val REMOTE = ComponentName("com.termux.cybersyn.stub2", "com.termux.cybersyn.stub2.RemoteActivity")
+    // its tap is fixed, its swipes are picked like a slot's (owner 2026-12-29)
+    private const val REMOTE_UP = "remote_up"
+    private const val REMOTE_DOWN = "remote_down"
     private const val FIREFOX = "org.mozilla.firefox"
 
     // Slot type "it:<intent uri>": a direct intent. Built-in: Diana (our Artemis fork) streams = PC + app, straight
@@ -796,9 +799,9 @@ object EdgeDock {
                         icon = context.getDrawable(R.drawable.ic_remote_pad)?.mutate()?.apply { setTint(ACCENT) }
                             ?.let { android.graphics.drawable.InsetDrawable(it, dp(7f).toInt()) },
                         onTap = { launch(Intent(Intent.ACTION_MAIN).setComponent(REMOTE)) },
-                        onUp = null,
-                        onDown = null,
-                        onLong = {},
+                        onUp = resolve(slotValue(REMOTE_UP), shortcuts)?.second,
+                        onDown = resolve(slotValue(REMOTE_DOWN), shortcuts)?.second,
+                        onLong = { editActions("remote", listOf(Triple(REMOTE_UP, "[ ▲ ]", "swipe up"), Triple(REMOTE_DOWN, "[ ▼ ]", "swipe down"))) },
                     ),
                 )
                 for (i in 1..TOP_LAST) strip.addView(slotTile(i, shortcuts))
@@ -899,20 +902,23 @@ object EdgeDock {
         }
 
         /** Hold a slot: its three actions; tap one to pick what it does. */
-        private fun editSlot(i: Int) {
+        private fun editSlot(i: Int) = editActions(
+            "slot ${i + 1}",
+            listOf(
+                Triple(tapKey(i), "[TAP]", "tap"),
+                Triple(upKey(i), "[ ▲ ]", "swipe up"),
+                Triple(downKey(i), "[ ▼ ]", "swipe down"),
+            ),
+        )
+
+        private fun editActions(title: String, actions: List<Triple<String, String, String>>) {
             backStack.add { showMain() }
             showList { into ->
                 val sc = allShortcuts()
                 into.removeAllViews()
-                into.addView(row("←  slot ${i + 1}", highlight = true, onClick = { goBack() }))
-                listOf(
-                    Triple(tapKey(i), "[TAP]", "tap"),
-                    Triple(upKey(i), "[ ▲ ]", "swipe up"),
-                    Triple(downKey(i), "[ ▼ ]", "swipe down"),
-                ).forEach { (key, tag, name) ->
-                    into.addView(
-                        row("$tag  ${labelOf(slotValue(key), sc)}", onClick = { pickFor(key, "slot ${i + 1} · $name") }),
-                    )
+                into.addView(row("←  $title", highlight = true, onClick = { goBack() }))
+                actions.forEach { (key, tag, name) ->
+                    into.addView(row("$tag  ${labelOf(slotValue(key), sc)}", onClick = { pickFor(key, "$title · $name") }))
                 }
             }
         }
