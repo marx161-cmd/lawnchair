@@ -1,0 +1,247 @@
+From 35cafa3d10b3a0f6e165bd1a33533c2349e8ecb4 Mon Sep 17 00:00:00 2001
+From: Marx <222994158+marx161-cmd@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 21:50:06 +0100
+Subject: [PATCH] edge dock: fixed set top left (gear, shelves, Cybersyn
+ remote), five more app slots beside the search
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01BH49eAM88iMCWJDRRRVTNH
+---
+ lawnchair/res/drawable/ic_remote_pad.xml      |  13 +++
+ .../src/app/lawnchair/edgedock/EdgeDock.kt    | 101 +++++++++++++-----
+ 2 files changed, 85 insertions(+), 29 deletions(-)
+ create mode 100644 lawnchair/res/drawable/ic_remote_pad.xml
+
+diff --git a/lawnchair/res/drawable/ic_remote_pad.xml b/lawnchair/res/drawable/ic_remote_pad.xml
+new file mode 100644
+index 0000000..20d4974
+--- /dev/null
++++ b/lawnchair/res/drawable/ic_remote_pad.xml
+@@ -0,0 +1,13 @@
++<!-- edge dock: the Cybersyn remote (gamepad outline) -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++    <path
++        android:strokeColor="@android:color/white"
++        android:strokeWidth="1.5"
++        android:strokeLineJoin="round"
++        android:strokeLineCap="round"
++        android:pathData="M7,6h10c2.2,0 3.6,1.4 4,3.6l0.9,5.4c0.3,1.9 -0.9,3 -2.3,3c-1.1,0 -1.8,-0.6 -2.4,-1.5L16,14.5H8L6.800,16.5C6.200,17.4 5.500,18 4.400,18c-1.4,0 -2.6,-1.1 -2.3,-3L3,9.600C3.400,7.400 4.800,6 7,6zM8,8.500v3.500M6.250,10.250h3.500M15,11.500h0.010M17.500,9.500h0.010" />
++</vector>
+diff --git a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+index acfb51c..2e81efa 100644
+--- a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
++++ b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+@@ -90,13 +90,18 @@ object EdgeDock {
+     private const val RED = 0xFFE00030.toInt()      // Comrade Icons red
+     private const val SCRIM = 0x33000000
+ 
+-    const val APP_SLOTS = 7
++    // Layout (owner 2026-12-29): top row = the fixed set (gear = slot 0, wallpaper shelf, Cybersyn remote) + slots
++    // 1..TOP_LAST; the other slots sit to the right of the search field and give it their room while typing.
++    const val APP_SLOTS = 11
++    private const val TOP_LAST = 5
+     // Pre-fill = the first apps of the user's old Smart Edge panel (side_panel_prefs.xml panel_apps).
+     private val DEFAULT_APPS = listOf(
+         "org.swiftapps.swiftbackup", "com.tailscale.ipn", "com.google.android.GoogleCamera",
+-        "org.kde.kdeconnect_tp", "com.anthropic.claude",
++        "org.kde.kdeconnect_tp", "com.anthropic.claude", "", "", "com.termux.comfy",
+     )
+     private val BALL = ComponentName("dev.jaimin.auraorbit.lite", "dev.jaimin.auraorbit.SphereModeActivity")
++    // The remote opens itself in the ROM's floating window (RemoteActivity.requestFreeform)
++    private val REMOTE = ComponentName("com.termux.cybersyn.stub2", "com.termux.cybersyn.stub2.RemoteActivity")
+     private const val FIREFOX = "org.mozilla.firefox"
+ 
+     // Slot type "it:<intent uri>": a direct intent. Built-in: Diana (our Artemis fork) streams = PC + app, straight
+@@ -443,9 +448,11 @@ object EdgeDock {
+         private val onUp: (() -> Unit)?,
+         private val onDown: (() -> Unit)?,
+         private val onLong: () -> Unit,
++        sizeDp: Float = 50f,
++        padDp: Float = 7f,
+     ) : FrameLayout(context) {
+         private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, resources.displayMetrics)
+-        private val size = dp(50f).toInt()
++        private val size = dp(sizeDp).toInt()
+         private val travel = dp(24f)
+         private val slop = ViewConfiguration.get(context).scaledTouchSlop
+         private var downX = 0f
+@@ -463,7 +470,7 @@ object EdgeDock {
+         init {
+             setWillNotDraw(false)
+             val pad = dp(5f).toInt()
+-            setPadding(pad, dp(7f).toInt(), pad, dp(7f).toInt())
++            setPadding(pad, dp(padDp).toInt(), pad, dp(padDp).toInt())
+             addView(
+                 ImageView(context).apply {
+                     scaleType = ImageView.ScaleType.FIT_CENTER
+@@ -566,7 +573,7 @@ object EdgeDock {
+             addView(list)
+         }
+         private val field = EditText(context).apply {
+-            hint = "search apps"
++            hint = "search"
+             setHintTextColor(DIM)
+             setTextColor(ACCENT)
+             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+@@ -579,7 +586,10 @@ object EdgeDock {
+         private val searchRow = LinearLayout(context).apply {
+             orientation = LinearLayout.HORIZONTAL
+             gravity = Gravity.CENTER_VERTICAL
+-            background = UnderlineDrawable(dp(1.2f), dp(36f))
++        }
++        private val extras = LinearLayout(context).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.CENTER_VERTICAL
+         }
+         private val panel = LinearLayout(context).apply {
+             orientation = LinearLayout.VERTICAL
+@@ -632,9 +642,17 @@ object EdgeDock {
+                 setPadding(dp(10f).toInt(), 0, dp(4f).toInt(), 0)
+                 fonts.setCustomFont(this, R.id.font_heading)
+             }
+-            searchRow.addView(ball, LinearLayout.LayoutParams(dp(44f).toInt(), dp(44f).toInt()))
+-            searchRow.addView(prompt)
+-            searchRow.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++            val search = LinearLayout(context).apply {
++                orientation = LinearLayout.HORIZONTAL
++                gravity = Gravity.CENTER_VERTICAL
++                background = UnderlineDrawable(dp(1.2f), dp(36f))
++            }
++            search.addView(ball, LinearLayout.LayoutParams(dp(44f).toInt(), dp(44f).toInt()))
++            search.addView(prompt)
++            search.addView(field, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++            searchRow.minimumHeight = dp(54f).toInt()   // same height with and without the icons
++            searchRow.addView(search, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
++            searchRow.addView(extras)
+ 
+             // HUD header: ◢ EDGE//DOCK ............ 22:41 ☭
+             val header = LinearLayout(context).apply {
+@@ -673,9 +691,7 @@ object EdgeDock {
+             )
+             panel.addView(
+                 searchRow,
+-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+-                    topMargin = dp(10f).toInt()
+-                },
++                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
+             )
+             addView(
+                 panel,
+@@ -713,6 +729,7 @@ object EdgeDock {
+         private fun enableTyping() {
+             if (typing) return
+             typing = true
++            extras.visibility = GONE
+             val lp = layoutParams as? WindowManager.LayoutParams ?: return
+             lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+             context.getSystemService(WindowManager::class.java).updateViewLayout(this, lp)
+@@ -727,30 +744,39 @@ object EdgeDock {
+             imeInset = insets.getInsets(WindowInsets.Type.ime()).bottom
+             (panel.layoutParams as LayoutParams).bottomMargin = maxOf(bottomInset, imeInset) + dp(12f).toInt()
+             panel.requestLayout()
++            updateExtras()
+             return insets
+         }
+ 
++        /** The icons beside the search field make room while something is typed or picked. */
++        private fun updateExtras() {
++            val busy = pickingKey != null || imeInset > 0 || !field.text.isNullOrBlank()
++            extras.visibility = if (busy) GONE else VISIBLE
++        }
++
++        private fun slotTile(i: Int, shortcuts: List<ShortcutInfo>, sizeDp: Float = 50f, padDp: Float = 7f): View {
++            val tap = resolve(slotValue(tapKey(i)), shortcuts)
++            val up = resolve(slotValue(upKey(i)), shortcuts)
++            val down = resolve(slotValue(downKey(i)), shortcuts)
++            return GestureTile(
++                context,
++                icon = (tap ?: up ?: down)?.first,
++                onTap = { if (tap != null) tap.second() else editSlot(i) },
++                onUp = up?.second,
++                onDown = down?.second,
++                onLong = { editSlot(i) },
++                sizeDp = sizeDp,
++                padDp = padDp,
++            )
++        }
++
+         // ---- strip: app slots, or suggestions while typing --------------------------------------
+         private fun refreshStrip() {
+             strip.removeAllViews()
+             val q = field.text?.toString().orEmpty()
+             if (q.isBlank()) {
+-                val shortcuts by lazy { allShortcuts() }
+-                for (i in 0 until APP_SLOTS) {
+-                    val tap = resolve(slotValue(tapKey(i)), shortcuts)
+-                    val up = resolve(slotValue(upKey(i)), shortcuts)
+-                    val down = resolve(slotValue(downKey(i)), shortcuts)
+-                    strip.addView(
+-                        GestureTile(
+-                            context,
+-                            icon = (tap ?: up ?: down)?.first,
+-                            onTap = { if (tap != null) tap.second() else editSlot(i) },
+-                            onUp = up?.second,
+-                            onDown = down?.second,
+-                            onLong = { editSlot(i) },
+-                        ),
+-                    )
+-                }
++                val shortcuts = allShortcuts()
++                strip.addView(slotTile(0, shortcuts))
+                 // ONE shelf tile (owner 2026-12-25): tap = ShaderEditor's wallpaper shelf, swipe up = Diana's shelf,
+                 // swipe down = Plenum's shelf (each app has its own shelf + receiver; a hold does nothing)
+                 strip.addView(
+@@ -764,6 +790,20 @@ object EdgeDock {
+                         onLong = {},
+                     ),
+                 )
++                strip.addView(
++                    GestureTile(
++                        context,
++                        icon = context.getDrawable(R.drawable.ic_remote_pad)?.mutate()?.apply { setTint(ACCENT) }
++                            ?.let { android.graphics.drawable.InsetDrawable(it, dp(7f).toInt()) },
++                        onTap = { launch(Intent(Intent.ACTION_MAIN).setComponent(REMOTE)) },
++                        onUp = null,
++                        onDown = null,
++                        onLong = {},
++                    ),
++                )
++                for (i in 1..TOP_LAST) strip.addView(slotTile(i, shortcuts))
++                extras.removeAllViews()
++                for (i in TOP_LAST + 1 until APP_SLOTS) extras.addView(slotTile(i, shortcuts, 44f, 5f))
+             } else {
+                 search(apps, q).forEach { a ->
+                     strip.addView(tile(packIcon(a.componentName) ?: a.bitmap?.newIcon(context), a.title?.toString(), onClick = { launchApp(a) }))
+@@ -772,6 +812,7 @@ object EdgeDock {
+                 val ff = packIcon(ffApp?.componentName) ?: runCatching { context.packageManager.getApplicationIcon(FIREFOX) }.getOrNull()
+                 strip.addView(tile(ff, "web", onClick = { web(q) }))
+             }
++            updateExtras()
+         }
+ 
+         private fun showList(fill: (LinearLayout) -> Unit) {
+@@ -791,7 +832,8 @@ object EdgeDock {
+         private fun showMain() {
+             backStack.clear()
+             pickingKey = null
+-            field.hint = "search apps"
++            hideKeyboard()
++            field.hint = "search"
+             listScroll.layoutParams = listScroll.layoutParams.also { it.height = ViewGroup.LayoutParams.WRAP_CONTENT }
+             listScroll.visibility = GONE
+             stripScroll.visibility = VISIBLE
+@@ -886,6 +928,7 @@ object EdgeDock {
+             listScroll.visibility = VISIBLE
+             searchRow.visibility = VISIBLE    // stays: typing filters the picker
+             field.hint = "filter apps + shortcuts"
++            updateExtras()
+             fillPicker()
+         }
+ 
+-- 
+2.56.1
+
