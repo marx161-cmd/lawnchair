@@ -1,0 +1,70 @@
+From a0068383d67bfab0d486e0481876e5c73be88ef1 Mon Sep 17 00:00:00 2001
+From: Marx <222994158+marx161-cmd@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 22:11:25 +0100
+Subject: [PATCH] edge dock: swap two slots
+
+Co-Authored-By: Claude Code <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01BH49eAM88iMCWJDRRRVTNH
+---
+ .../src/app/lawnchair/edgedock/EdgeDock.kt    | 31 +++++++++++++++++--
+ 1 file changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+index 2625140..1e8e8d0 100644
+--- a/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
++++ b/lawnchair/src/app/lawnchair/edgedock/EdgeDock.kt
+@@ -903,15 +903,41 @@ object EdgeDock {
+ 
+         /** Hold a slot: its three actions; tap one to pick what it does. */
+         private fun editSlot(i: Int) = editActions(
+-            "slot ${i + 1}",
++            if (i == 0) "gear" else "slot $i",
+             listOf(
+                 Triple(tapKey(i), "[TAP]", "tap"),
+                 Triple(upKey(i), "[ ▲ ]", "swipe up"),
+                 Triple(downKey(i), "[ ▼ ]", "swipe down"),
+             ),
++            swapFrom = i.takeIf { it > 0 },   // the gear belongs to the fixed set and keeps its place
+         )
+ 
+-        private fun editActions(title: String, actions: List<Triple<String, String, String>>) {
++        /** Pick the other slot; tap and both swipes change places together. */
++        private fun pickSwap(from: Int) {
++            backStack.add { showMain() }
++            showList { into ->
++                val sc = allShortcuts()
++                into.removeAllViews()
++                into.addView(row("←  slot $from  ⇄  …", highlight = true, onClick = { goBack() }))
++                for (i in 1 until APP_SLOTS) {
++                    if (i == from) continue
++                    val names = listOf(tapKey(i), upKey(i), downKey(i)).map { slotValue(it) }.filter { it.isNotEmpty() }.map { labelOf(it, sc) }
++                    into.addView(
++                        row("$i  ${names.joinToString(" / ").ifEmpty { "—" }}", dim = names.isEmpty(), onClick = {
++                            for ((a, b) in listOf(tapKey(from) to tapKey(i), upKey(from) to upKey(i), downKey(from) to downKey(i))) {
++                                val va = slotValue(a)
++                                val vb = slotValue(b)
++                                setSlotValue(a, vb)
++                                setSlotValue(b, va)
++                            }
++                            showMain()
++                        }),
++                    )
++                }
++            }
++        }
++
++        private fun editActions(title: String, actions: List<Triple<String, String, String>>, swapFrom: Int? = null) {
+             backStack.add { showMain() }
+             showList { into ->
+                 val sc = allShortcuts()
+@@ -920,6 +946,7 @@ object EdgeDock {
+                 actions.forEach { (key, tag, name) ->
+                     into.addView(row("$tag  ${labelOf(slotValue(key), sc)}", onClick = { pickFor(key, "$title · $name") }))
+                 }
++                if (swapFrom != null) into.addView(row("⇄  swap with…", onClick = { pickSwap(swapFrom) }))
+             }
+         }
+ 
+-- 
+2.56.1
+
